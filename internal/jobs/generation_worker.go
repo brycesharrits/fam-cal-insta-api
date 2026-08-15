@@ -22,6 +22,7 @@ type GenerationWorker struct {
 	storage       storage.ObjectStorage
 	jobRepo       repository.GenerationJobRepository
 	monthRepo     repository.MonthRepository
+	projectRepo   repository.ProjectRepository
 	promptBuilder *service.PromptBuilder
 	worker        *Worker
 	httpClient    *http.Client
@@ -32,6 +33,7 @@ func NewGenerationWorker(
 	storage storage.ObjectStorage,
 	jobRepo repository.GenerationJobRepository,
 	monthRepo repository.MonthRepository,
+	projectRepo repository.ProjectRepository,
 	promptBuilder *service.PromptBuilder,
 	concurrency int,
 ) *GenerationWorker {
@@ -40,6 +42,7 @@ func NewGenerationWorker(
 		storage:       storage,
 		jobRepo:       jobRepo,
 		monthRepo:     monthRepo,
+		projectRepo:   projectRepo,
 		promptBuilder: promptBuilder,
 		worker:        NewWorker(concurrency),
 		httpClient:    &http.Client{Timeout: 60 * time.Second},
@@ -132,7 +135,13 @@ func (g *GenerationWorker) processJob(ctx context.Context, jobID string) error {
 	if err := g.jobRepo.UpdateStatus(ctx, jobID, domain.JobStatusComplete, s3URL, ""); err != nil {
 		return err
 	}
-	return g.monthRepo.UpdateGeneratedImage(ctx, job.MonthID, s3URL, domain.MonthStatusComplete)
+	if err := g.monthRepo.UpdateGeneratedImage(ctx, job.MonthID, s3URL, domain.MonthStatusComplete); err != nil {
+		return err
+	}
+	if err := g.projectRepo.BumpProgressStage(ctx, job.CalendarID, 3); err != nil {
+		slog.Warn("failed to bump project progress stage", "project_id", job.CalendarID, "error", err)
+	}
+	return nil
 }
 
 func (g *GenerationWorker) pollUntilDone(ctx context.Context, predID string) (*imagegen.GenerationResult, error) {

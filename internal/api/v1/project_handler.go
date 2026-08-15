@@ -22,14 +22,16 @@ func NewProjectHandler(projectRepo repository.ProjectRepository, monthRepo repos
 }
 
 type projectDTO struct {
-	ID        string     `json:"id"`
-	Name      string     `json:"name"`
-	Year      int        `json:"year"`
-	Theme     string     `json:"theme"`
-	Status    string     `json:"status"`
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
-	Months    []monthDTO `json:"months,omitempty"`
+	ID                string     `json:"id"`
+	Name              string     `json:"name"`
+	Year              int        `json:"year"`
+	Theme             string     `json:"theme"`
+	Status            string     `json:"status"`
+	LayoutShuffleSeed int64      `json:"layout_shuffle_seed"`
+	ProgressStage     int        `json:"progress_stage"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+	Months            []monthDTO `json:"months,omitempty"`
 }
 
 type monthDTO struct {
@@ -65,18 +67,33 @@ func (h *ProjectHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	p := &domain.CalendarProject{
-		UserID: userID,
-		Name:   body.Name,
-		Year:   body.Year,
-		Theme:  body.Theme,
-		Status: domain.ProjectStatusDraft,
+		UserID:        userID,
+		Name:          body.Name,
+		Year:          body.Year,
+		Theme:         body.Theme,
+		Status:        domain.ProjectStatusDraft,
+		ProgressStage: 1,
 	}
 	if err := h.projectRepo.Create(r.Context(), p); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to create project")
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, toProjectDTO(p, nil))
+	months := make([]*domain.CalendarMonth, 0, 12)
+	for m := 1; m <= 12; m++ {
+		month := &domain.CalendarMonth{
+			ProjectID: p.ID,
+			Month:     m,
+			Status:    domain.MonthStatusPending,
+		}
+		if err := h.monthRepo.Upsert(r.Context(), month); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to initialize months")
+			return
+		}
+		months = append(months, month)
+	}
+
+	writeJSON(w, http.StatusCreated, toProjectDTO(p, months))
 }
 
 // GET /api/v1/projects
@@ -140,8 +157,9 @@ func (h *ProjectHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Name  *string `json:"name"`
-		Theme *string `json:"theme"`
+		Name              *string `json:"name"`
+		Theme             *string `json:"theme"`
+		LayoutShuffleSeed *int64  `json:"layout_shuffle_seed"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -153,6 +171,12 @@ func (h *ProjectHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Theme != nil {
 		p.Theme = *body.Theme
+	}
+	if body.LayoutShuffleSeed != nil {
+		p.LayoutShuffleSeed = *body.LayoutShuffleSeed
+		if p.ProgressStage < 2 {
+			p.ProgressStage = 2
+		}
 	}
 
 	if err := h.projectRepo.Update(r.Context(), p); err != nil {
@@ -188,13 +212,15 @@ func (h *ProjectHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 func toProjectDTO(p *domain.CalendarProject, months []*domain.CalendarMonth) projectDTO {
 	dto := projectDTO{
-		ID:        p.ID,
-		Name:      p.Name,
-		Year:      p.Year,
-		Theme:     p.Theme,
-		Status:    string(p.Status),
-		CreatedAt: p.CreatedAt,
-		UpdatedAt: p.UpdatedAt,
+		ID:                p.ID,
+		Name:              p.Name,
+		Year:              p.Year,
+		Theme:             p.Theme,
+		Status:            string(p.Status),
+		LayoutShuffleSeed: p.LayoutShuffleSeed,
+		ProgressStage:     p.ProgressStage,
+		CreatedAt:         p.CreatedAt,
+		UpdatedAt:         p.UpdatedAt,
 	}
 	for _, m := range months {
 		dto.Months = append(dto.Months, monthDTO{

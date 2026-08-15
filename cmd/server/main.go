@@ -79,7 +79,7 @@ func main() {
 	printPartner := mock.New()
 
 	// Generation worker
-	genWorker := jobs.NewGenerationWorker(fluxProvider, objectStorage, jobRepo, monthRepo, promptBuilder, 5)
+	genWorker := jobs.NewGenerationWorker(fluxProvider, objectStorage, jobRepo, monthRepo, projectRepo, promptBuilder, 5)
 	genWorker.Start(ctx)
 	defer genWorker.Stop()
 

@@ -19,6 +19,8 @@ type ProjectRepository interface {
 	FindByUserID(ctx context.Context, userID string) ([]*domain.CalendarProject, error)
 	Update(ctx context.Context, p *domain.CalendarProject) error
 	Delete(ctx context.Context, id string) error
+	// BumpProgressStage raises progress_stage to at least minStage (never lowers).
+	BumpProgressStage(ctx context.Context, projectID string, minStage int) error
 }
 
 type MonthRepository interface {

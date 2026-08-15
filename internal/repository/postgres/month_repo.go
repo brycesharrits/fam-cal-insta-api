@@ -36,7 +36,7 @@ func (r *MonthRepo) Upsert(ctx context.Context, m *domain.CalendarMonth) error {
 
 func (r *MonthRepo) FindByProjectID(ctx context.Context, projectID string) ([]*domain.CalendarMonth, error) {
 	query := `
-		SELECT id, project_id, month, reference_photo_asset_id, reference_image_url, prompt, generated_image_url, status, created_at, updated_at
+		SELECT id, project_id, month, COALESCE(reference_photo_asset_id, ''), COALESCE(reference_image_url, ''), COALESCE(prompt, ''), COALESCE(generated_image_url, ''), status, created_at, updated_at
 		FROM calendar_months WHERE project_id = $1 ORDER BY month ASC`
 	rows, err := r.db.Query(ctx, query, projectID)
 	if err != nil {
@@ -58,7 +58,7 @@ func (r *MonthRepo) FindByProjectID(ctx context.Context, projectID string) ([]*d
 
 func (r *MonthRepo) FindByID(ctx context.Context, id string) (*domain.CalendarMonth, error) {
 	query := `
-		SELECT id, project_id, month, reference_photo_asset_id, reference_image_url, prompt, generated_image_url, status, created_at, updated_at
+		SELECT id, project_id, month, COALESCE(reference_photo_asset_id, ''), COALESCE(reference_image_url, ''), COALESCE(prompt, ''), COALESCE(generated_image_url, ''), status, created_at, updated_at
 		FROM calendar_months WHERE id = $1`
 	m := &domain.CalendarMonth{}
 	err := r.db.QueryRow(ctx, query, id).Scan(
