@@ -21,8 +21,8 @@ func NewUploadHandler(storage storage.ObjectStorage) *UploadHandler {
 type presignRequest struct {
 	Filename    string `json:"filename"`
 	ContentType string `json:"content_type"`
-	ProjectID   string `json:"project_id"`
-	Month       int    `json:"month"`
+	ProjectID   string `json:"project_id,omitempty"`
+	Month       int    `json:"month,omitempty"`
 }
 
 type presignResponse struct {
@@ -32,6 +32,9 @@ type presignResponse struct {
 }
 
 // POST /api/v1/uploads/presign
+// When project_id + month are both present, the key is scoped to that calendar
+// month (existing calendar upload flow). When both are absent, the upload is
+// treated as a standalone reference image for the Creations playground.
 func (h *UploadHandler) Presign(w http.ResponseWriter, r *http.Request) {
 	userID, ok := apimiddleware.GetUserID(r.Context())
 	if !ok {
@@ -44,13 +47,17 @@ func (h *UploadHandler) Presign(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if req.ProjectID == "" || req.Month == 0 {
-		writeError(w, http.StatusBadRequest, "project_id and month are required")
+
+	var key string
+	if req.ProjectID != "" && req.Month != 0 {
+		key = fmt.Sprintf("uploads/%s/%s/month_%02d_%d.jpg",
+			userID, req.ProjectID, req.Month, time.Now().UnixMilli())
+	} else if req.ProjectID == "" && req.Month == 0 {
+		key = fmt.Sprintf("uploads/%s/creation-refs/%d.jpg", userID, time.Now().UnixMilli())
+	} else {
+		writeError(w, http.StatusBadRequest, "project_id and month must be provided together or both omitted")
 		return
 	}
-
-	key := fmt.Sprintf("uploads/%s/%s/month_%02d_%d.jpg",
-		userID, req.ProjectID, req.Month, time.Now().UnixMilli())
 
 	ttl := 15 * time.Minute
 	uploadURL, err := h.storage.GetPresignedUploadURL(r.Context(), key, ttl)

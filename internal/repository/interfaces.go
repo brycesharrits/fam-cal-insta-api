@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"github.com/brycesharrits/fam-cal-insta/internal/domain"
 )
@@ -56,9 +57,14 @@ type OrderRepository interface {
 	UpdateStatus(ctx context.Context, id, status, partnerOrderID, trackingURL string) error
 }
 
-// TestGenerationRepository backs the disposable Test Lab medium.
-// Delete this interface (and its impl) when the spike concludes.
-type TestGenerationRepository interface {
-	Create(ctx context.Context, t *domain.TestGeneration) error
-	FindByID(ctx context.Context, id string) (*domain.TestGeneration, error)
+// CreationRepository backs the cross-medium Creations library. Every image
+// generation (playground, calendar batch draft, per-month regen) persists here.
+type CreationRepository interface {
+	Create(ctx context.Context, c *domain.Creation) error
+	FindByID(ctx context.Context, id string) (*domain.Creation, error)
+	// ListByUser returns creations ordered by created_at DESC. cursor is
+	// exclusive — pass the created_at of the last item in the previous page
+	// (nil for the first page). theme/provider are optional filters.
+	ListByUser(ctx context.Context, userID string, limit int, cursor *time.Time, theme, provider string) ([]*domain.Creation, error)
+	Delete(ctx context.Context, id string) error
 }

@@ -50,7 +50,7 @@ func main() {
 	jobRepo := postgres.NewGenerationJobRepo(db)
 	tokenRepo := postgres.NewTokenRepo(db)
 	orderRepo := postgres.NewOrderRepo(db)
-	testGenRepo := postgres.NewTestGenerationRepo(db)
+	creationRepo := postgres.NewCreationRepo(db)
 
 	// Auth
 	jwtSvc := auth.NewJWTService(cfg.JWTSecret, cfg.JWTExpiry)
@@ -98,19 +98,22 @@ func main() {
 		projectRepo, monthRepo, orderRepo, tokenRepo, printPartner,
 		cfg.TokenCosts.PDFExport,
 	)
-
-	// Test Lab medium (disposable) — nil client if OPENAI_API_KEY isn't set;
-	// the handler returns 503 in that case.
-	var openaiClient *openai.Client
+	// Playground provider — prefer OpenAI (fast, sync, cheap reference-image
+	// support) when configured; fall back to Flux when it isn't.
+	var creationsProvider imagegen.ImageGenerationProvider = fluxProvider
 	if cfg.OpenAIAPIKey != "" {
-		openaiClient = openai.NewClient(cfg.OpenAIAPIKey)
+		creationsProvider = openai.NewProvider(cfg.OpenAIAPIKey)
+		slog.Info("Creations playground provider: openai/gpt-image-1")
 	} else {
-		slog.Warn("OPENAI_API_KEY not set; Test Lab endpoint will return 503")
+		slog.Info("Creations playground provider: replicate/flux (OPENAI_API_KEY unset)")
 	}
-	testGenHandler := v1.NewTestGenHandler(testGenRepo, openaiClient)
+	creationHandler := v1.NewCreationHandler(
+		creationRepo, tokenRepo, creationsProvider, objectStorage,
+		cfg.TokenCosts.SingleMonthRegeneration,
+	)
 
 	// Router
-	router := api.NewRouter(authHandler, projectHandler, generationHandler, uploadHandler, tokenHandler, orderHandler, testGenHandler, jwtSvc, cfg.AppEnv)
+	router := api.NewRouter(authHandler, projectHandler, generationHandler, uploadHandler, tokenHandler, orderHandler, creationHandler, jwtSvc, cfg.AppEnv)
 	handler := router.Build()
 
 	// HTTP server

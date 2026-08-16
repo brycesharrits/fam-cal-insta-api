@@ -27,7 +27,8 @@ type Config struct {
 	ReplicateWebhookURL   string
 	ReplicateWebhookSecret string
 
-	// Test Lab medium only. Disposable.
+	// OpenAI (gpt-image-1) — optional. When set, the Creations playground
+	// uses OpenAI. When unset, playground falls back to the Flux provider.
 	OpenAIAPIKey string
 
 	S3Endpoint  string

@@ -22,8 +22,15 @@ type GenerationRequest struct {
 }
 
 // GenerationResult is returned when a generation completes successfully.
+// A provider populates EITHER ImageURL (a fetchable URL) OR Bytes (raw image bytes).
+// Callers should branch: if Bytes is non-empty, upload directly to storage; otherwise
+// download from ImageURL and re-upload. Providers with async CDN-backed results
+// (e.g. Replicate) return a URL; providers that return image data inline
+// (e.g. OpenAI base64) populate Bytes + MimeType.
 type GenerationResult struct {
 	ImageURL  string
+	Bytes     []byte
+	MimeType  string
 	Provider  string
 	ModelID   string
 	CreatedAt time.Time
