@@ -23,6 +23,7 @@ type GenerationWorker struct {
 	jobRepo       repository.GenerationJobRepository
 	monthRepo     repository.MonthRepository
 	projectRepo   repository.ProjectRepository
+	creationRepo  repository.CreationRepository
 	promptBuilder *service.PromptBuilder
 	worker        *Worker
 	httpClient    *http.Client
@@ -34,6 +35,7 @@ func NewGenerationWorker(
 	jobRepo repository.GenerationJobRepository,
 	monthRepo repository.MonthRepository,
 	projectRepo repository.ProjectRepository,
+	creationRepo repository.CreationRepository,
 	promptBuilder *service.PromptBuilder,
 	concurrency int,
 ) *GenerationWorker {
@@ -43,6 +45,7 @@ func NewGenerationWorker(
 		jobRepo:       jobRepo,
 		monthRepo:     monthRepo,
 		projectRepo:   projectRepo,
+		creationRepo:  creationRepo,
 		promptBuilder: promptBuilder,
 		worker:        NewWorker(concurrency),
 		httpClient:    &http.Client{Timeout: 60 * time.Second},
@@ -93,7 +96,7 @@ func (g *GenerationWorker) processJob(ctx context.Context, jobID string) error {
 		signed, err := g.storage.GetPresignedDownloadURL(ctx, refURL, time.Hour)
 		if err != nil {
 			_ = g.jobRepo.UpdateStatus(ctx, jobID, domain.JobStatusFailed, "", err.Error())
-			_ = g.monthRepo.UpdateGeneratedImage(ctx, job.MonthID, "", domain.MonthStatusFailed)
+			_ = g.monthRepo.UpdateGeneratedImage(ctx, job.MonthID, "", "", domain.MonthStatusFailed)
 			return fmt.Errorf("signing reference URL for %s: %w", refURL, err)
 		}
 		refURL = signed
@@ -109,7 +112,7 @@ func (g *GenerationWorker) processJob(ctx context.Context, jobID string) error {
 	})
 	if err != nil {
 		_ = g.jobRepo.UpdateStatus(ctx, jobID, domain.JobStatusFailed, "", err.Error())
-		_ = g.monthRepo.UpdateGeneratedImage(ctx, job.MonthID, "", domain.MonthStatusFailed)
+		_ = g.monthRepo.UpdateGeneratedImage(ctx, job.MonthID, "", "", domain.MonthStatusFailed)
 		return fmt.Errorf("submitting to replicate: %w", err)
 	}
 
@@ -121,7 +124,7 @@ func (g *GenerationWorker) processJob(ctx context.Context, jobID string) error {
 	result, err := g.pollUntilDone(ctx, predID)
 	if err != nil {
 		_ = g.jobRepo.UpdateStatus(ctx, jobID, domain.JobStatusFailed, "", err.Error())
-		_ = g.monthRepo.UpdateGeneratedImage(ctx, job.MonthID, "", domain.MonthStatusFailed)
+		_ = g.monthRepo.UpdateGeneratedImage(ctx, job.MonthID, "", "", domain.MonthStatusFailed)
 		return err
 	}
 
@@ -135,7 +138,24 @@ func (g *GenerationWorker) processJob(ctx context.Context, jobID string) error {
 	if err := g.jobRepo.UpdateStatus(ctx, jobID, domain.JobStatusComplete, s3URL, ""); err != nil {
 		return err
 	}
-	if err := g.monthRepo.UpdateGeneratedImage(ctx, job.MonthID, s3URL, domain.MonthStatusComplete); err != nil {
+
+	// Persist the generated image as a first-class Creation so the library
+	// and other mediums can reuse it. The month's generated_image_url is
+	// kept in sync for backwards compat until iOS phase 2 lands.
+	creation := &domain.Creation{
+		UserID:            job.UserID,
+		ImageURL:          s3URL,
+		ReferenceImageURL: month.ReferenceImageURL,
+		Prompt:            prompt,
+		Provider:          result.Provider,
+		Theme:             month.Prompt,
+	}
+	if err := g.creationRepo.Create(ctx, creation); err != nil {
+		slog.Warn("failed to persist creation for month", "job_id", jobID, "month_id", job.MonthID, "error", err)
+		// Fall through — the month still gets its URL, just no creation link.
+	}
+
+	if err := g.monthRepo.UpdateGeneratedImage(ctx, job.MonthID, s3URL, creation.ID, domain.MonthStatusComplete); err != nil {
 		return err
 	}
 	if err := g.projectRepo.BumpProgressStage(ctx, job.CalendarID, 3); err != nil {

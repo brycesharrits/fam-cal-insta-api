@@ -19,6 +19,7 @@ type CalendarMonth struct {
 	ReferenceImageURL     string      `db:"reference_image_url"`
 	Prompt                string      `db:"prompt"`
 	GeneratedImageURL     string      `db:"generated_image_url"`
+	CreationID            string      `db:"creation_id"` // empty when slot is unassigned
 	Status                MonthStatus `db:"status"`
 	CreatedAt             time.Time   `db:"created_at"`
 	UpdatedAt             time.Time   `db:"updated_at"`

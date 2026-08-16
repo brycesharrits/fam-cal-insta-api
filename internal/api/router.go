@@ -19,6 +19,7 @@ type Router struct {
 	tokenHandler      *v1.TokenHandler
 	orderHandler      *v1.OrderHandler
 	creationHandler   *v1.CreationHandler
+	monthHandler      *v1.MonthHandler
 	jwtSvc            *auth.JWTService
 	appEnv            string
 }
@@ -31,6 +32,7 @@ func NewRouter(
 	tokenHandler *v1.TokenHandler,
 	orderHandler *v1.OrderHandler,
 	creationHandler *v1.CreationHandler,
+	monthHandler *v1.MonthHandler,
 	jwtSvc *auth.JWTService,
 	appEnv string,
 ) *Router {
@@ -42,6 +44,7 @@ func NewRouter(
 		tokenHandler:      tokenHandler,
 		orderHandler:      orderHandler,
 		creationHandler:   creationHandler,
+		monthHandler:      monthHandler,
 		jwtSvc:            jwtSvc,
 		appEnv:            appEnv,
 	}
@@ -111,6 +114,9 @@ func (ro *Router) Build() http.Handler {
 			r.Get("/creations", ro.creationHandler.List)
 			r.Get("/creations/{id}", ro.creationHandler.Get)
 			r.Delete("/creations/{id}", ro.creationHandler.Delete)
+
+			// Months — library-driven slot swap
+			r.Patch("/months/{id}", ro.monthHandler.Patch)
 		})
 	})
 

@@ -223,7 +223,7 @@ func (h *GenerationHandler) RegenerateMonth(w http.ResponseWriter, r *http.Reque
 		targetMonth.ReferenceImageURL = refURL
 	}
 
-	_ = h.monthRepo.UpdateGeneratedImage(r.Context(), targetMonth.ID, "", domain.MonthStatusGenerating)
+	_ = h.monthRepo.UpdateGeneratedImage(r.Context(), targetMonth.ID, "", "", domain.MonthStatusGenerating)
 
 	job := &domain.GenerationJob{
 		UserID:     userID,
@@ -311,7 +311,7 @@ func (h *GenerationHandler) ImageGenWebhook(w http.ResponseWriter, r *http.Reque
 		slog.Info("imagegen webhook: job completed", "provider", provider, "provider_job_id", evt.ProviderJobID, "job_id", job.ID)
 	case domain.JobStatusFailed:
 		_ = h.jobRepo.UpdateStatus(r.Context(), job.ID, domain.JobStatusFailed, "", evt.ErrorMessage)
-		_ = h.monthRepo.UpdateGeneratedImage(r.Context(), job.MonthID, "", domain.MonthStatusFailed)
+		_ = h.monthRepo.UpdateGeneratedImage(r.Context(), job.MonthID, "", "", domain.MonthStatusFailed)
 	}
 
 	w.WriteHeader(http.StatusOK)

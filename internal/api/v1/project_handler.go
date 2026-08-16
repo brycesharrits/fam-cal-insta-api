@@ -41,7 +41,21 @@ type monthDTO struct {
 	ReferenceImageURL     string `json:"reference_image_url,omitempty"`
 	Prompt                string `json:"prompt,omitempty"`
 	GeneratedImageURL     string `json:"generated_image_url,omitempty"`
+	CreationID            string `json:"creation_id,omitempty"`
 	Status                string `json:"status"`
+}
+
+func monthResponseFromDomain(m *domain.CalendarMonth) monthDTO {
+	return monthDTO{
+		ID:                    m.ID,
+		Month:                 m.Month,
+		ReferencePhotoAssetID: m.ReferencePhotoAssetID,
+		ReferenceImageURL:     m.ReferenceImageURL,
+		Prompt:                m.Prompt,
+		GeneratedImageURL:     m.GeneratedImageURL,
+		CreationID:            m.CreationID,
+		Status:                string(m.Status),
+	}
 }
 
 // POST /api/v1/projects
@@ -223,15 +237,7 @@ func toProjectDTO(p *domain.CalendarProject, months []*domain.CalendarMonth) pro
 		UpdatedAt:         p.UpdatedAt,
 	}
 	for _, m := range months {
-		dto.Months = append(dto.Months, monthDTO{
-			ID:                    m.ID,
-			Month:                 m.Month,
-			ReferencePhotoAssetID: m.ReferencePhotoAssetID,
-			ReferenceImageURL:     m.ReferenceImageURL,
-			Prompt:                m.Prompt,
-			GeneratedImageURL:     m.GeneratedImageURL,
-			Status:                string(m.Status),
-		})
+		dto.Months = append(dto.Months, monthResponseFromDomain(m))
 	}
 	return dto
 }

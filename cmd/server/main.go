@@ -79,7 +79,7 @@ func main() {
 	printPartner := mock.New()
 
 	// Generation worker
-	genWorker := jobs.NewGenerationWorker(fluxProvider, objectStorage, jobRepo, monthRepo, projectRepo, promptBuilder, 5)
+	genWorker := jobs.NewGenerationWorker(fluxProvider, objectStorage, jobRepo, monthRepo, projectRepo, creationRepo, promptBuilder, 5)
 	genWorker.Start(ctx)
 	defer genWorker.Stop()
 
@@ -108,12 +108,13 @@ func main() {
 		slog.Info("Creations playground provider: replicate/flux (OPENAI_API_KEY unset)")
 	}
 	creationHandler := v1.NewCreationHandler(
-		creationRepo, tokenRepo, creationsProvider, objectStorage,
+		creationRepo, monthRepo, tokenRepo, creationsProvider, objectStorage,
 		cfg.TokenCosts.SingleMonthRegeneration,
 	)
+	monthHandler := v1.NewMonthHandler(monthRepo, projectRepo, creationRepo)
 
 	// Router
-	router := api.NewRouter(authHandler, projectHandler, generationHandler, uploadHandler, tokenHandler, orderHandler, creationHandler, jwtSvc, cfg.AppEnv)
+	router := api.NewRouter(authHandler, projectHandler, generationHandler, uploadHandler, tokenHandler, orderHandler, creationHandler, monthHandler, jwtSvc, cfg.AppEnv)
 	handler := router.Build()
 
 	// HTTP server

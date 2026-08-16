@@ -28,8 +28,15 @@ type MonthRepository interface {
 	Upsert(ctx context.Context, m *domain.CalendarMonth) error
 	FindByProjectID(ctx context.Context, projectID string) ([]*domain.CalendarMonth, error)
 	FindByID(ctx context.Context, id string) (*domain.CalendarMonth, error)
-	UpdateGeneratedImage(ctx context.Context, id, imageURL string, status domain.MonthStatus) error
+	// UpdateGeneratedImage writes the image URL, creation link, and status
+	// in one write. Pass empty strings to clear either field.
+	UpdateGeneratedImage(ctx context.Context, id, imageURL, creationID string, status domain.MonthStatus) error
 	UpdatePromptAndRef(ctx context.Context, id, prompt, refImageURL string) error
+	// SetCreation links (or unlinks) a Creation to a month slot. Used by the
+	// library-driven swap endpoint (PATCH /months/:id).
+	SetCreation(ctx context.Context, monthID, creationID string) error
+	// IsUsingCreation returns true when any month references the given creation.
+	IsUsingCreation(ctx context.Context, creationID string) (bool, error)
 }
 
 type GenerationJobRepository interface {

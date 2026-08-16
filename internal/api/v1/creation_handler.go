@@ -23,6 +23,7 @@ import (
 
 type CreationHandler struct {
 	creationRepo repository.CreationRepository
+	monthRepo    repository.MonthRepository
 	tokenRepo    repository.TokenRepository
 	provider     imagegen.ImageGenerationProvider
 	storage      storage.ObjectStorage
@@ -32,6 +33,7 @@ type CreationHandler struct {
 
 func NewCreationHandler(
 	creationRepo repository.CreationRepository,
+	monthRepo repository.MonthRepository,
 	tokenRepo repository.TokenRepository,
 	provider imagegen.ImageGenerationProvider,
 	storage storage.ObjectStorage,
@@ -39,6 +41,7 @@ func NewCreationHandler(
 ) *CreationHandler {
 	return &CreationHandler{
 		creationRepo: creationRepo,
+		monthRepo:    monthRepo,
 		tokenRepo:    tokenRepo,
 		provider:     provider,
 		storage:      storage,
@@ -233,9 +236,17 @@ func (h *CreationHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Phase 2 will add a reference check against calendar_months.creation_id
-	// and return 409 in_use when linked. For now nothing references creations,
-	// so hard delete is safe.
+	inUse, err := h.monthRepo.IsUsingCreation(r.Context(), id)
+	if err != nil {
+		slog.Error("check creation in-use failed", "user_id", userID, "error", err)
+		writeError(w, http.StatusInternalServerError, "failed to check references")
+		return
+	}
+	if inUse {
+		writeError(w, http.StatusConflict, "creation is in use by a calendar month; unlink it first")
+		return
+	}
+
 	if err := h.creationRepo.Delete(r.Context(), id); err != nil {
 		slog.Error("delete creation failed", "user_id", userID, "error", err)
 		writeError(w, http.StatusInternalServerError, "failed to delete creation")
